@@ -1,0 +1,14 @@
+{
+  "name": "Arabic offline translator",
+  "short_name": "Arabic translate",
+  "description": "Spoken Arabic to English and Malayalam, offline.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#451540",
+  "theme_color": "#451540",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

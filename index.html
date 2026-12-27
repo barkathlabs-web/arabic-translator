@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arabic offline translator</title>
+<meta name="description" content="Listens to spoken Arabic and shows English and Malayalam. Works offline after setup.">
+<meta name="theme-color" content="#451540">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--plum:light-dark(#451540,#35102f);--on:#fff6e9;--en:light-dark(#fff,#1b0b19);--ml:light-dark(#ffbd2e,#4a2f00);--ink:light-dark(#2a0c27,#fbeedd);--soft:light-dark(#6b4a67,#cdb3c8);--line:light-dark(#dccbd9,#4c3148);--hot:#d81f4b;--size:1}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--en);color:var(--ink);font:17px/1.5 system-ui,"Segoe UI",Roboto,"Nirmala UI","Noto Sans Malayalam","Malayalam Sangam MN",sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}
+.in{max-width:1240px;margin:auto;padding-inline:max(16px,4vw)}
+button,select,textarea{font:inherit;font-size:16px;color:inherit}
+button,select,.file{min-height:44px;border:1.5px solid currentColor;border-radius:10px;background:transparent;padding:8px 14px;cursor:pointer}
+select option{color:#2a0c27;background:#fff}
+button:disabled,.file.off{opacity:.45;cursor:default;pointer-events:none}
+:focus-visible,.file:focus-within{outline:3px solid var(--hot);outline-offset:2px}
+[hidden]{display:none!important}
+header{background:var(--plum);color:var(--on);padding-block:max(20px,env(safe-area-inset-top)) 24px}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.1}
+.ar{font-family:"Noto Sans Arabic","Segoe UI",Tahoma,"Geeza Pro",sans-serif}
+#heard{min-height:2.9em;margin-block:18px;font-size:clamp(21px,3.2vw,32px);line-height:1.45;text-align:right;overflow-wrap:anywhere}
+.go,.bar .in{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+#mic{background:var(--hot);border-color:var(--hot);color:#fff;font-size:19px;font-weight:700;min-height:56px;padding-inline:26px;border-radius:28px}
+#mic.on{background:var(--on);border-color:var(--on);color:#451540}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+#status{flex:1 1 240px}
+#lvl{height:6px;margin-top:16px;border-radius:3px;background:#ffffff2e;overflow:hidden}
+#lvl i{display:block;height:100%;width:0;background:#ffbd2e}
+#setup{padding-block:28px}
+#setup h2{font-size:26px;line-height:1.2;margin-bottom:8px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-block:20px}
+.opts div{border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:10px}
+.opts div:first-child{background:var(--ml)}.opts div:last-child{border:1.5px solid var(--line)}
+.opts b{font-size:34px;line-height:1}
+.opts button{margin-top:auto;font-weight:700;background:var(--plum);border-color:var(--plum);color:var(--on)}
+progress{width:100%;height:14px;accent-color:var(--hot)}
+#stage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#stage section{padding:20px max(16px,4vw) 26px;min-height:clamp(180px,34vh,360px)}
+#stage .m{background:var(--ml)}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;min-height:44px}
+h2{font-size:18px}
+.big{font-size:calc(clamp(23px,3vw,34px)*var(--size));line-height:1.4;overflow-wrap:anywhere}
+#stage.one{grid-template-columns:minmax(0,1fr)}
+.bar{border-block:1px solid var(--line);padding-block:12px}
+.bar label{display:flex;align-items:center;gap:8px}
+#type{padding-block:22px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+#type label{grid-column:1/-1;font-weight:700}
+textarea{width:100%;min-height:58px;padding:12px;border:1.5px solid var(--soft);border-radius:10px;background:transparent;resize:vertical}
+#type button{background:var(--plum);color:var(--on);border-color:var(--plum)}
+#rows{list-style:none;margin:10px 0 0;padding:0}
+#rows li{border-top:1px solid var(--line);padding-block:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px 22px;align-items:start}
+#rows p{overflow-wrap:anywhere}
+#rows .ar{color:var(--soft);line-height:1.7}
+.note{font-size:15px;color:var(--soft);max-width:70ch;padding-block:18px 48px}
+@media(max-width:620px){#stage,.opts,#rows li{grid-template-columns:minmax(0,1fr)}#stage section{min-height:150px}#rows button{justify-self:start}}
+@media(prefers-reduced-motion:no-preference){#lvl i{transition:width .1s}}
+.quote::after{content:"May quote the Qur’an or a hadith. Check a trusted translation.";grid-column:1/-1;font-size:14px;color:var(--soft)}
+nav{display:flex;gap:6px;margin-top:14px;overflow-x:auto}
+nav button{border-color:transparent;flex:none;font-weight:600;padding-inline:14px}
+nav button[aria-current=page]{background:var(--on);color:#451540}
+#rec.on{background:var(--on);color:#a3102f;font-weight:700;font-variant-numeric:tabular-nums}
+#tab-quran,#tab-recordings{padding-top:22px}
+header .go{margin-top:16px}#listenbox:not([hidden])+.go{margin-top:0}
+#tab-quran h2,#tab-recordings h2{font-size:26px;line-height:1.2;margin-bottom:8px}
+#qsetup{padding-bottom:20px}#qget{margin-top:16px;background:var(--plum);border-color:var(--plum);color:var(--on);font-weight:700}
+.qbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding-block:10px}
+.qnow{position:sticky;top:0;background:var(--en);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding-block:10px;border-bottom:1px solid var(--line);z-index:1}#qmic{background:var(--hot);border-color:var(--hot);color:#fff;font-weight:700}#qwhere{font-weight:600}
+.qbar label{display:flex;gap:8px;align-items:center;min-height:44px}#qsurah{max-width:min(250px,60vw)}.chk input{width:22px;height:22px;accent-color:var(--hot)}
+#qverses{list-style:none;margin:0;padding:0}
+#qverses li{padding:20px 14px;border-bottom:1px solid var(--line);scroll-margin:120px;content-visibility:auto;contain-intrinsic-size:auto 190px}
+#qverses li.now{background:light-dark(#fff1cf,#3a2616)}
+.q{font-family:"Amiri Quran";font-size:calc(clamp(27px,4vw,38px)*var(--size));line-height:2.1;text-align:right}
+.mean{max-width:75ch;margin-top:8px;font-size:calc(17px*var(--size))}
+.q .ok{color:light-dark(#8a4b00,#ffbd2e)}.q .miss{color:var(--hot);text-decoration:underline wavy 2px;text-underline-offset:.35em}
+.hide .q span[data-p]:not(.ok):not(.miss){color:transparent;border-bottom:2px solid var(--line)}
+.hide .mean{display:none}
+.vf{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;font-size:15px;color:var(--soft)}.vf button{font-size:15px;border-color:var(--line)}
+#reclist{list-style:none;margin:0;padding:0}#reclist li{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-block:14px;border-top:1px solid var(--line)}#reclist p{flex:1 1 100%;font-weight:600}
+audio{max-width:100%}
+.verse{grid-column:1/-1;background:light-dark(#fff1cf,#3a2616);border-radius:10px;padding:12px 14px}.verse p{margin-top:6px}
+#feed .verse{background:none;padding:6px 0;color:#ffd98a}#feed small{color:#a99a86;font-size:15px}
+#quiet{display:none}
+.quiet>header,.quiet>main{display:none}
+.quiet #quiet{display:flex;flex-direction:column;position:fixed;inset:0;background:#000;color:#d9cfc0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#feed{flex:1;overflow-y:auto;padding:20px max(18px,5vw);font-size:calc(23px*var(--size));line-height:1.45}
+#feed div{padding-block:10px}#feed div:not(:last-child){opacity:.62}#feed p+p{margin-top:8px}
+#feed .quote::after{display:block;color:#a99a86}
+#quiet footer{display:flex;justify-content:space-between;align-items:center;padding:8px max(18px,5vw);font-size:14px;color:#a99a86}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <h1>Arabic offline translator</h1>
+  <nav><button type="button" data-t="translate">Translate</button><button type="button" data-t="quran">Qur’an</button><button type="button" data-t="recordings">Recordings</button></nav>
+  <div id="listenbox"><p id="heard" class="ar" dir="rtl" lang="ar"></p></div>
+  <div class="go">
+    <button id="mic" type="button" disabled>Start listening</button>
+    <button id="rec" type="button">Record</button>
+    <button id="mosque" type="button">Mosque view</button>
+    <label class="file off" id="fileBox">Open audio or video file<input id="file" type="file" accept="audio/*,video/*" disabled></label>
+    <p id="status" role="status">Starting…</p>
+  </div>
+  <div id="lvl"><i></i></div>
+</div></header>
+<main>
+<div id="tab-translate">
+<div id="setup" class="in" hidden>
+  <h2>Download the languages once, then use it offline</h2>
+  <p>Use Wi-Fi. The files are saved in this browser, and your audio never leaves this device.</p>
+  <div class="opts" id="opts">
+    <div><h3>Small</h3><b>300 MB</b><p>For phones and older computers. English is usable; Malayalam is basic and often wrong.</p><button type="button" data-m="small">Download small</button></div>
+    <div><h3>Better</h3><b>1.2 GB</b><p>For a computer with 8 GB of memory or more. Clearer translations, but slower. Non-commercial use only.</p><button type="button" data-m="better">Download better</button></div>
+  </div>
+  <div id="prog" hidden><progress id="bar" max="100" value="0"></progress><p id="progText">Preparing…</p></div>
+</div>
+<div id="stage">
+  <section class="e"><div class="hd"><h2>English</h2><button id="sayEn" type="button" hidden>Read aloud</button></div><p class="big" id="bigEn" lang="en" aria-live="polite"></p></section>
+  <section class="m"><div class="hd"><h2 lang="ml">മലയാളം</h2><button id="sayMl" type="button" hidden>Read aloud</button></div><p class="big" id="bigMl" lang="ml" aria-live="polite"></p></section>
+</div>
+<div class="bar"><div class="in">
+  <label>Show <select id="show"><option value="both">Both languages</option><option value="en">English only</option><option value="ml">Malayalam only</option></select></label>
+  <label>Text <select id="size"><option value="1">Normal</option><option value="1.3">Large</option><option value="1.7">Very large</option></select></label>
+  <button id="copy" type="button">Copy all</button><button id="save" type="button">Download text</button><button id="clear" type="button">Clear</button>
+  <button id="change" type="button">Change language files</button>
+</div></div>
+<div class="in">
+  <form id="type"><label for="draft">Or type or paste Arabic</label><textarea id="draft" class="ar" dir="rtl" lang="ar" rows="1"></textarea><button id="go" disabled>Translate</button></form>
+  <h2>Conversation</h2>
+  <ol id="rows"></ol>
+  <p class="note">Everything runs on this device. Automatic translation can be wrong, above all for Qur’an verses, hadith and rulings. Use it to follow the topic, and check those with a trusted translation or a scholar.</p>
+</div>
+</div>
+<div id="tab-quran" class="in" hidden>
+  <div id="qsetup">
+    <div id="qlead"><h2>Find and follow any recitation</h2><p>Download once, about 110 MB on Wi-Fi: the Qur’an with English and Malayalam meanings, and speech recognition trained on recitation.</p></div>
+    <button id="qget" type="button">Download the Qur’an</button>
+    <progress id="qbar" max="100" value="0" hidden></progress><p id="qtext" hidden></p>
+  </div>
+  <div id="qread" hidden>
+    <div class="qbar">
+      <label>Surah <select id="qsurah"></select></label>
+      <select id="qmarks" aria-label="Bookmarks" hidden></select>
+      <label>Show <select id="qshow"><option value="both">Both languages</option><option value="en">English only</option><option value="ml">Malayalam only</option></select></label>
+      <label class="chk"><input id="qhide" type="checkbox"> Hide words to practise</label>
+      <button id="qreset" type="button">Start again</button>
+    </div>
+    <div class="qnow"><button id="qmic" type="button">Listen</button><button id="qnext" type="button" hidden>Show next word</button><span id="qwhere"></span><span id="qscore"></span></div>
+    <p id="qnoml" hidden>The Malayalam meaning could not be downloaded. <label class="file">Add a QuranEnc CSV file<input id="qcsv" type="file" accept=".csv"></label></p>
+    <ol id="qverses"></ol>
+    <p class="note">Verse finding can make mistakes, and it does not check tajweed. A marked word may be a recognition error, so confirm with a teacher or a printed mushaf. <span id="qby"></span></p>
+  </div>
+</div>
+<div id="tab-recordings" class="in" hidden>
+  <h2>Recordings</h2>
+  <p id="recnone" class="note">Nothing recorded yet. You can record while the app is translating or following a recitation.</p>
+  <ol id="reclist"></ol>
+  <p class="note">Recordings stay in this browser until you delete them. Save important ones to your device. Ask permission before recording a khutbah or a class.</p>
+</div>
+</main>
+<div id="quiet"><div id="feed" aria-live="polite"></div><footer><span id="late"></span><button id="exit" type="button">Exit</button></footer></div>
+<script src="app.js" defer></script>
+<script src="quran.js" defer></script>
+<script src="record.js" defer></script>
+</body>
+</html>
