@@ -141,20 +141,21 @@ function qmodel(safe) {
   Q.loading = true; Q.ready = false; qui(); qsay('Loading recitation recognition…');
   Q.worker?.terminate(); Q.partial = false; Q.jobs = 0;
   const fail = (m, detail) => {
+    store.set('q-opening', null);
     if (!safe && navigator.onLine) return qmodel(true);
     trouble('Qur’an', detail); Q.loading = false; Q.ready = false; Q.worker?.terminate(); Q.worker = null; qui(); controls(); qsay(m); };
-  Q.worker = new Worker('worker.js', { type: 'module' });
-  Q.worker.onerror = e => fail('Recitation recognition could not start.', e.message || 'worker did not start');
+  Q.worker = new Engine(saver); store.set('q-opening', 'quran');
   Q.worker.onmessage = ({ data: d }) => {
-    if (d.type === 'progress') { $('qbar').value = d.total ? 100 * d.loaded / d.total : 0; $('qtext').textContent = `${Math.round(d.loaded / 1e6)} MB received`; }
-    else if (d.type === 'ready') { Q.loading = false; Q.ready = true; store.set('q-done', 1); qui(); controls(); if (tab === 'quran') idle(); }
+    if (d.type === 'progress') { $('qbar').value = d.total ? 100 * d.loaded / d.total : 0; $('qtext').textContent = `${Math.round(d.loaded / 1e6)} of about ${Math.round(d.total / 1e6)} MB saved.`; }
+    else if (d.type === 'preparing') $('qtext').textContent = 'Preparing…';
+    else if (d.type === 'ready') { Q.loading = false; Q.ready = true; store.set('q-opening', null); store.set('q-done', 1); qui(); controls(); if (tab === 'quran') idle(); }
     else if (d.type === 'failed') fail(d.message, d.detail);
     else if (d.type === 'retry') $('qtext').textContent = 'Connection dropped. Trying again…';
     else if (d.type === 'recited') { if (d.live) Q.partial = false; if (!d.live || !d.stale) recited(d.text, !d.live); }
     else if (d.type === 'error' && d.live) Q.partial = false;
     else if (d.type === 'done' && !d.live) { Q.jobs--; if (!Q.jobs && !audio && $('status').textContent === 'Finding the verse…') qsay('No verse found.'); }
   };
-  Q.worker.postMessage({ type: 'load', mode: 'quran', safe });
+  Q.worker.postMessage({ type: 'load', mode: 'quran', safe, done: !!store.get('q-done', 0) });
 }
 function quranAudio(a) { Q.jobs++; if (!audio) qsay('Finding the verse…'); Q.worker.postMessage({ type: 'recite', audio: a, live: false }, [a.buffer]); }
 function quranLive(cut) { // look ahead while the person is still reciting

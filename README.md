@@ -31,7 +31,7 @@ The translator also handles audio or video files and typed Arabic.
 
 ## Change it
 
-After editing any file, change `VERSION` in `sw.js`, or people will keep seeing the old version.
+After editing any file, change `VERSION` in `sw.js` (and the version shown in `index.html`), or people will keep seeing the old version.
 
 ## Models and licences
 

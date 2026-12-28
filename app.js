@@ -70,9 +70,10 @@ const busy = () => { if (tab === 'quran') return; $('late').textContent = waitin
 
 /* ---- language files and worker ---- */
 const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+let saver = store.get('saver', phone || (navigator.deviceMemory || 8) <= 4); // one model in memory at a time
 let problem = '';
 function trouble(where, detail) { // shown under the message, so it can be sent to whoever maintains the app
-  problem = detail ? `${where}: ${detail}\n${navigator.userAgent}\nOnline: ${navigator.onLine}, multi-core: ${self.crossOriginIsolated}, memory: ${navigator.deviceMemory || '?'} GB` : '';
+  problem = detail ? `${where}: ${detail}\n${navigator.userAgent}\nOnline: ${navigator.onLine}, multi-core: ${self.crossOriginIsolated}, low-memory mode: ${saver}, memory: ${navigator.deviceMemory || '?'} GB` : '';
   $('problem').hidden = !problem; $('ptext').textContent = problem;
 }
 $('pcopy').onclick = () => navigator.clipboard.writeText(problem).then(() => say('Error details copied.'), () => {});
@@ -94,13 +95,16 @@ function load(m, safe) {
   $('setup').hidden = !first; $('opts').hidden = true; $('prog').hidden = false;
   if (tab === 'translate') say(first ? 'Downloading language files. Keep this page open.' : 'Loading language files from this device…');
   worker?.terminate(); waiting = 0;
-  worker = new Worker('worker.js', { type: 'module' });
-  worker.onerror = e => failed(navigator.onLine ? 'The translator could not start.' : 'The first setup needs internet.', e.message || 'worker did not start', m, safe);
+  worker = new Engine(saver); let awake = null; navigator.wakeLock?.request('screen').then(l => { if (loading) awake = l; else l.release(); }, () => {});
   worker.onmessage = ({ data: d }) => {
     if (d.type === 'progress') {
       $('bar').value = d.total ? 100 * d.loaded / d.total : 0;
-      $('progText').textContent = `${Math.round(d.loaded / 1e6)} MB received, step ${d.step} of ${d.steps}`;
+      $('bar').value = Math.min(99, $('bar').value);
+      $('progText').textContent = `${Math.round(d.loaded / 1e6)} of about ${Math.round(d.total / 1e6)} MB saved. You can continue later if this stops.`;
+    } else if (d.type === 'preparing') {
+      $('bar').value = 100 * (d.n - 1) / d.of; $('progText').textContent = `Download finished. Preparing part ${d.n} of ${d.of}…`;
     } else if (d.type === 'ready') {
+      awake?.release();
       loading = false; ready = true; store.set('opening', null); store.set('mode', m); store.set('done', m);
       $('setup').hidden = true; controls(); if (tab === 'translate') idle();
       navigator.storage?.persist?.().catch(() => {});
@@ -111,7 +115,7 @@ function load(m, safe) {
     else if (d.type === 'error') { const r = rows.find(r => r.id === d.id); if (r) { r.err = 'Could not translate this.'; draw(); } }
     else if (d.type === 'done') { waiting--; const r = rows.find(r => r.id === d.id); if (r) { r.done = true; draw(); } busy(); }
   };
-  worker.postMessage({ type: 'load', mode: m, safe });
+  worker.postMessage({ type: 'load', mode: m, safe, done: !first });
 }
 function failed(msg, detail, m, safe) {
   store.set('opening', null); loading = false;
@@ -119,7 +123,8 @@ function failed(msg, detail, m, safe) {
   trouble('Translate, ' + m, detail); ready = false; worker?.terminate(); worker = null; if (tab !== 'quran') stopMic();
   controls(); setup(); if (tab === 'translate') say(msg);
 }
-function setup() { $('setup').hidden = false; $('opts').hidden = false; $('prog').hidden = true; }
+$('saver').onchange = e => { saver = e.target.checked; store.set('saver', saver); };
+function setup() { $('saver').checked = saver; $('setup').hidden = false; $('opts').hidden = false; $('prog').hidden = true; }
 $('opts').onclick = e => { const m = e.target.dataset.m; if (m) choose(m); };
 $('change').onclick = () => { if (!loading) { setup(); scrollTo(0, 0); } };
 function send(msg, transfer) { waiting++; busy(); worker.postMessage({ ...msg, id: nextId++, show: $('show').value }, transfer || []); }
@@ -166,6 +171,7 @@ const micError = e => e.name === 'NotAllowedError' ? 'The microphone is blocked.
 async function startMic() {
   if (audio) return;
   let stream, ctx;
+  (tab === 'quran' ? Q.worker : worker)?.warm();
   try {
     stream = await Mic.open();
     ctx = new AudioContext();
@@ -237,6 +243,19 @@ $('clear').onclick = () => { if (confirm('Clear the whole conversation?')) { row
 $('type').onsubmit = e => { e.preventDefault(); const t = $('draft').value.trim(); if (t && ready) { send({ type: 'text', text: t }); $('draft').value = ''; } };
 for (const k of ['show', 'size']) { $(k).value = store.get(k, $(k).value); $(k).onchange = () => { store.set(k, $(k).value); $('qshow').value = $('show').value; draw(); if (Q.surahs) page(); }; }
 
+/* ---- reset: removes this app's own data only, never that of other apps on the same address ---- */
+$('reset').onclick = async () => {
+  if (!confirm('Delete this app’s downloads, saved text, bookmarks and recordings? Other apps are not affected.')) return;
+  worker?.terminate(); Q.worker?.terminate(); if (Rec.now) recStop(); stopMic(); say('Resetting…');
+  try { (await DB.p)?.close(); } catch {}
+  await new Promise(r => { const d = indexedDB.deleteDatabase('aot'); d.onsuccess = d.onerror = d.onblocked = r; });
+  for (const k of await caches.keys()) if (k.startsWith('aot-') || k === 'language-files') await caches.delete(k);
+  for (const k of Object.keys(localStorage)) if (k.startsWith('aot-')) localStorage.removeItem(k);
+  sessionStorage.removeItem('aot-reloaded');
+  await (await navigator.serviceWorker?.getRegistration())?.unregister();
+  location.reload();
+};
+
 /* ---- tabs ---- */
 function go(t) {
   if (t !== tab && audio) stopMic();
@@ -247,6 +266,7 @@ function go(t) {
   controls(); draw();
   if (t === 'recordings') { recs(); say(Rec.now ? 'Recording.' : 'Press Record to save sound on this device.'); }
   else if (waiting > 0 && t === 'translate') busy(); else idle();
+  if (t === 'quran') worker?.sleep(); else Q.worker?.sleep(); // low-memory mode: free the other tab's model
   if (t === 'quran') { qui(); if (Q.surahs && !Q.ready && !Q.loading && store.get('q-done', 0)) qmodel(); }
 }
 document.querySelector('nav').onclick = e => { if (e.target.dataset.t) go(e.target.dataset.t); };
@@ -262,7 +282,7 @@ $('install').onclick = async () => {
   say(/iPhone|iPad/.test(u) ? 'In Safari, tap Share, then Add to Home Screen. Then download the languages inside the installed app.' : /Android/.test(u) ? 'Open this link in Chrome, tap the three-dot menu, then Add to home screen.' : 'In Chrome or Edge, use the install icon at the right of the address bar, or the browser menu.');
 };
 async function missing() { // names files that were not uploaded
-  const need = ['app.js', 'quran.js', 'record.js', 'worker.js', 'recorder.js', 'sw.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+  const need = ['app.js', 'quran.js', 'record.js', 'engine.js', 'worker.js', 'recorder.js', 'sw.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
   const bad = await Promise.all(need.map(f => fetch(f, { method: 'HEAD', cache: 'no-store' }).then(r => r.ok ? '' : f, () => '')));
   return bad.filter(Boolean);
 }
@@ -271,6 +291,8 @@ const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() 
 /* ---- start: the service worker keeps the app offline and lets it use all processor cores ---- */
 addEventListener('DOMContentLoaded', async () => { // the other scripts are ready by then
   $('qshow').value = $('show').value;
+  const crashed = store.get('opening', null) || store.get('q-opening', null); store.set('opening', null); store.set('q-opening', null);
+  const again = crashed && saver; if (crashed && !saver) { saver = true; store.set('saver', true); }
   try { if (await loadText()) { surahs(); page(); } } catch {}
   go(tab);
   $('install').hidden = !!installed();
@@ -281,11 +303,10 @@ addEventListener('DOMContentLoaded', async () => { // the other scripts are read
     const webkit = /iPhone|iPad|iPod/.test(navigator.userAgent) || !/Chrome|Chromium|Edg|Firefox/.test(navigator.userAgent);
     if (!webkit && !self.crossOriginIsolated && !sessionStorage.getItem('aot-reloaded')) { sessionStorage.setItem('aot-reloaded', '1'); location.reload(); return; }
   } catch (e) { trouble('Offline setup', e.message); }
-  const crashed = store.get('opening', null); store.set('opening', null);
   if (crashed) setup(); // never repeat a load that closed the page
   else if (mode && store.get('done', null) === mode) load(mode);
   else setup();
   if (tab !== 'recordings') idle();
-  if (crashed) say(crashed === 'better' ? 'The page closed while loading Better, probably from too little memory. Choose Small.' : 'Loading was interrupted last time. Close other apps, then choose the download again. Finished parts are kept.');
+  if (crashed) say(!again ? 'The page ran out of memory last time, so low-memory mode is now on. Choose the download again. Finished parts are kept.' : crashed === 'better' ? 'This device could not hold Better. Choose Small.' : 'Setup stopped before it finished. Choose the download again to continue. If it stops again while preparing, this device has too little memory.');
   if (navigator.onLine) { const bad = await missing(); if (bad.length) { say('These files are missing on GitHub: ' + bad.join(', ') + '. Upload them next to index.html.'); trouble('Missing files', bad.join(', ')); } }
 });

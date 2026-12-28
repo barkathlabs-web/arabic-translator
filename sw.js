@@ -1,6 +1,6 @@
 // Keeps the app available offline. Change VERSION whenever you change any file.
-const VERSION = 'v5', APP = 'aot-app-' + VERSION, LIB = 'aot-lib-3.8.1';
-const FILES = ['./', 'index.html', 'app.js', 'quran.js', 'record.js', 'worker.js', 'recorder.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const VERSION = 'v7', APP = 'aot-app-' + VERSION, LIB = 'aot-lib-3.8.1';
+const FILES = ['./', 'index.html', 'app.js', 'engine.js', 'quran.js', 'record.js', 'worker.js', 'recorder.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => Promise.all(FILES.map(async f => { // one missing file must not block the whole app
   try { const r = await fetch(new Request(f, { cache: 'reload' })); if (r.ok) await c.put(f, r); } catch {}
 }))).then(() => self.skipWaiting())));

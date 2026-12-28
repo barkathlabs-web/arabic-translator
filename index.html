@@ -72,7 +72,7 @@ header .go{margin-top:16px}#listenbox:not([hidden])+.go{margin-top:0}
 #qsetup{padding-bottom:20px}#qget{margin-top:16px;background:var(--plum);border-color:var(--plum);color:var(--on);font-weight:700}
 .qbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding-block:10px}
 .qnow{position:sticky;top:0;background:var(--en);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding-block:10px;border-bottom:1px solid var(--line);z-index:1}#qmic{background:var(--hot);border-color:var(--hot);color:#fff;font-weight:700}#qwhere{font-weight:600}
-.qbar label{display:flex;gap:8px;align-items:center;min-height:44px}#qsurah{max-width:min(250px,60vw)}.chk input{width:22px;height:22px;accent-color:var(--hot)}
+.qbar label{display:flex;gap:8px;align-items:center;min-height:44px}#qsurah{max-width:min(250px,60vw)}.chk{display:flex;gap:10px;align-items:center;min-height:44px}.chk input{width:22px;height:22px;accent-color:var(--hot)}
 #qverses{list-style:none;margin:0;padding:0}
 #qverses li{padding:20px 14px;border-bottom:1px solid var(--line);scroll-margin:120px;content-visibility:auto;contain-intrinsic-size:auto 190px}
 #qverses li.now{background:light-dark(#fff1cf,#3a2616)}
@@ -98,6 +98,7 @@ audio{max-width:100%}
 <body>
 <header><div class="in">
   <h1>Arabic offline translator</h1>
+  <small>Version 7</small>
   <nav><button type="button" data-t="translate">Translate</button><button type="button" data-t="quran">Qur’an</button><button type="button" data-t="recordings">Recordings</button></nav>
   <div id="listenbox"><p id="heard" class="ar" dir="rtl" lang="ar"></p></div>
   <div class="go">
@@ -120,6 +121,7 @@ audio{max-width:100%}
     <div><h3>Small</h3><b>300 MB</b><p>For phones and older computers. English is usable; Malayalam is basic and often wrong.</p><button type="button" data-m="small">Download small</button></div>
     <div><h3>Better</h3><b>1.2 GB</b><p>For a computer with 8 GB of memory or more. Clearer translations, but slower. Non-commercial use only.</p><button type="button" data-m="better">Download better</button></div>
   </div>
+  <label class="chk"><input id="saver" type="checkbox"> Low-memory mode: slower, but safer on phones</label>
   <div id="prog" hidden><progress id="bar" max="100" value="0"></progress><p id="progText">Preparing…</p></div>
 </div>
 <div id="stage">
@@ -165,9 +167,11 @@ audio{max-width:100%}
   <ol id="reclist"></ol>
   <p class="note">Recordings stay in this browser until you delete them. Save important ones to your device. Ask permission before recording a khutbah or a class.</p>
 </div>
+<div class="in note"><button id="reset" type="button">Reset this app only</button></div>
 </main>
 <div id="quiet"><div id="feed" aria-live="polite"></div><footer><span id="late"></span><button id="exit" type="button">Exit</button></footer></div>
 <script src="app.js" defer></script>
+<script src="engine.js" defer></script>
 <script src="quran.js" defer></script>
 <script src="record.js" defer></script>
 </body>
