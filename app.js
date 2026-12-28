@@ -69,37 +69,58 @@ const idle = () => say(tab === 'quran' ? (!Q.ready ? 'Download the Qur’an belo
 const busy = () => { if (tab === 'quran') return; $('late').textContent = waiting > 3 ? 'Running behind the speaker' : ''; if (waiting > 0) say(waiting > 1 ? `Translating, ${waiting} parts waiting.` : 'Translating…'); else idle(); };
 
 /* ---- language files and worker ---- */
-function load(m) {
+const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+let problem = '';
+function trouble(where, detail) { // shown under the message, so it can be sent to whoever maintains the app
+  problem = detail ? `${where}: ${detail}\n${navigator.userAgent}\nOnline: ${navigator.onLine}, multi-core: ${self.crossOriginIsolated}, memory: ${navigator.deviceMemory || '?'} GB` : '';
+  $('problem').hidden = !problem; $('ptext').textContent = problem;
+}
+$('pcopy').onclick = () => navigator.clipboard.writeText(problem).then(() => say('Error details copied.'), () => {});
+async function room(mb) { // enough free storage?
+  const e = await navigator.storage?.estimate?.().catch(() => null); if (!e?.quota) return true;
+  return (e.quota - e.usage) / 1e6 > mb;
+}
+async function choose(m) {
   if (loading) return;
+  if (m === 'better' && phone && !confirm('Better needs a computer. On a phone it will probably close the page. Download it anyway?')) return;
+  if (store.get('done', null) !== m && !await room(m === 'better' ? 1300 : 350)) return say(`There is not enough free space. This needs about ${m === 'better' ? '1.3 GB' : '350 MB'}. A private or incognito window also has too little.`);
+  load(m);
+}
+function load(m, safe) {
+  if (loading) return;
+  trouble(); store.set('opening', m);
   loading = true; ready = false; mode = m; controls();
   const first = store.get('done', null) !== m;
   $('setup').hidden = !first; $('opts').hidden = true; $('prog').hidden = false;
   if (tab === 'translate') say(first ? 'Downloading language files. Keep this page open.' : 'Loading language files from this device…');
   worker?.terminate(); waiting = 0;
   worker = new Worker('worker.js', { type: 'module' });
-  worker.onerror = () => failed('The translator could not start. The first setup needs internet.');
+  worker.onerror = e => failed(navigator.onLine ? 'The translator could not start.' : 'The first setup needs internet.', e.message || 'worker did not start', m, safe);
   worker.onmessage = ({ data: d }) => {
     if (d.type === 'progress') {
       $('bar').value = d.total ? 100 * d.loaded / d.total : 0;
       $('progText').textContent = `${Math.round(d.loaded / 1e6)} MB received, step ${d.step} of ${d.steps}`;
     } else if (d.type === 'ready') {
-      loading = false; ready = true; store.set('mode', m); store.set('done', m);
+      loading = false; ready = true; store.set('opening', null); store.set('mode', m); store.set('done', m);
       $('setup').hidden = true; controls(); if (tab === 'translate') idle();
       navigator.storage?.persist?.().catch(() => {});
-    } else if (d.type === 'failed') failed(d.message);
+    } else if (d.type === 'failed') failed(d.message, d.detail, m, safe);
+    else if (d.type === 'retry') $('progText').textContent = 'Connection dropped. Trying again…';
     else if (d.type === 'arabic') { rows.push({ id: d.id, ar: d.text, en: '', ml: '' }); draw(); }
     else if (d.type === 'part') { const r = rows.find(r => r.id === d.id); if (r) { r[d.lang] = d.text; draw(); } }
     else if (d.type === 'error') { const r = rows.find(r => r.id === d.id); if (r) { r.err = 'Could not translate this.'; draw(); } }
     else if (d.type === 'done') { waiting--; const r = rows.find(r => r.id === d.id); if (r) { r.done = true; draw(); } busy(); }
   };
-  worker.postMessage({ type: 'load', mode: m });
+  worker.postMessage({ type: 'load', mode: m, safe });
 }
-function failed(msg) {
-  loading = false; ready = false; worker?.terminate(); worker = null; if (tab !== 'quran') stopMic();
+function failed(msg, detail, m, safe) {
+  store.set('opening', null); loading = false;
+  if (!safe && navigator.onLine) { worker?.terminate(); worker = null; return load(m, true); } // once more, in the simplest mode; finished files are kept
+  trouble('Translate, ' + m, detail); ready = false; worker?.terminate(); worker = null; if (tab !== 'quran') stopMic();
   controls(); setup(); if (tab === 'translate') say(msg);
 }
 function setup() { $('setup').hidden = false; $('opts').hidden = false; $('prog').hidden = true; }
-$('opts').onclick = e => { const m = e.target.dataset.m; if (m) load(m); };
+$('opts').onclick = e => { const m = e.target.dataset.m; if (m) choose(m); };
 $('change').onclick = () => { if (!loading) { setup(); scrollTo(0, 0); } };
 function send(msg, transfer) { waiting++; busy(); worker.postMessage({ ...msg, id: nextId++, show: $('show').value }, transfer || []); }
 
@@ -230,18 +251,41 @@ function go(t) {
 }
 document.querySelector('nav').onclick = e => { if (e.target.dataset.t) go(e.target.dataset.t); };
 
+/* ---- installing the app icon (separate from the language downloads) ---- */
+let ask = null;
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; });
+addEventListener('appinstalled', () => { $('install').hidden = true; say('Installed. Open it from your home screen or apps list.'); });
+$('install').onclick = async () => {
+  if (ask) { const a = ask; ask = null; a.prompt(); await a.userChoice.catch(() => {}); return; }
+  const u = navigator.userAgent;
+  say(/iPhone|iPad/.test(u) ? 'In Safari, tap Share, then Add to Home Screen. Then download the languages inside the installed app.' : /Android/.test(u) ? 'Open this link in Chrome, tap the three-dot menu, then Add to home screen.' : 'In Chrome or Edge, use the install icon at the right of the address bar, or the browser menu.');
+};
+async function missing() { // names files that were not uploaded
+  const need = ['app.js', 'quran.js', 'record.js', 'worker.js', 'recorder.js', 'sw.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+  const bad = await Promise.all(need.map(f => fetch(f, { method: 'HEAD', cache: 'no-store' }).then(r => r.ok ? '' : f, () => '')));
+  return bad.filter(Boolean);
+}
+const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timed out')), ms))]);
+
 /* ---- start: the service worker keeps the app offline and lets it use all processor cores ---- */
 addEventListener('DOMContentLoaded', async () => { // the other scripts are ready by then
   $('qshow').value = $('show').value;
   try { if (await loadText()) { surahs(); page(); } } catch {}
   go(tab);
-  if (!('serviceWorker' in navigator)) { say('Open this page over https in Chrome, Edge or Safari.'); return; }
+  $('install').hidden = !!installed();
+  if (!('serviceWorker' in navigator)) { say('Open this page from its https link in Chrome, Edge or Safari, in a normal window. It cannot run by opening the file directly.'); return; }
   try {
-    await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+    await navigator.serviceWorker.register('sw.js'); await within(navigator.serviceWorker.ready, 15000);
     if (!navigator.serviceWorker.controller) await Promise.race([new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })), new Promise(r => setTimeout(r, 3000))]);
-    if (!self.crossOriginIsolated && !sessionStorage.getItem('aot-reloaded')) { sessionStorage.setItem('aot-reloaded', '1'); location.reload(); return; }
-  } catch {}
-  if (mode && store.get('done', null) === mode) load(mode);
+    const webkit = /iPhone|iPad|iPod/.test(navigator.userAgent) || !/Chrome|Chromium|Edg|Firefox/.test(navigator.userAgent);
+    if (!webkit && !self.crossOriginIsolated && !sessionStorage.getItem('aot-reloaded')) { sessionStorage.setItem('aot-reloaded', '1'); location.reload(); return; }
+  } catch (e) { trouble('Offline setup', e.message); }
+  const crashed = store.get('opening', null); store.set('opening', null);
+  if (crashed) setup(); // never repeat a load that closed the page
+  else if (mode && store.get('done', null) === mode) load(mode);
   else setup();
   if (tab !== 'recordings') idle();
+  if (crashed) say(crashed === 'better' ? 'The page closed while loading Better, probably from too little memory. Choose Small.' : 'Loading was interrupted last time. Close other apps, then choose the download again. Finished parts are kept.');
+  if (navigator.onLine) { const bad = await missing(); if (bad.length) { say('These files are missing on GitHub: ' + bad.join(', ') + '. Upload them next to index.html.'); trouble('Missing files', bad.join(', ')); } }
 });

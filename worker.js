@@ -2,6 +2,48 @@
 import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js';
 env.allowLocalModels = false;
 
+// Big downloads: if the connection drops, carry on from the same place instead of failing.
+const plainFetch = self.fetch.bind(self), pause = ms => new Promise(r => setTimeout(r, ms));
+async function connect(url, opts, from) {
+  for (let i = 0; ; i++) {
+    try {
+      const headers = new Headers(opts?.headers); if (from) headers.set('Range', `bytes=${from}-`);
+      const r = await plainFetch(url, { ...opts, headers });
+      if (r.status >= 500 || r.status === 429) throw new Error('Server answered ' + r.status);
+      return r;
+    } catch (e) { if (i >= 5) throw e; postMessage({ type: 'retry' }); await pause(1000 * 2 ** i); }
+  }
+}
+self.fetch = async (url, opts) => {
+  const address = String(url?.url || url);
+  if (!/\/resolve\/.*\.onnx(_data)?(\?|$)/.test(address)) return plainFetch(url, opts);
+  const first = await connect(address, opts, 0); if (!first.ok || !first.body) return first;
+  const total = +first.headers.get('content-length') || 0; let reader = first.body.getReader(), got = 0, drops = 0;
+  const body = new ReadableStream({
+    async pull(c) {
+      for (;;) {
+        try {
+          const { done, value } = await reader.read();
+          if (value) { got += value.length; drops = 0; c.enqueue(value); return; }
+          if (done && (!total || got >= total)) { c.close(); return; }
+          throw new Error('The connection closed early');
+        } catch (e) {
+          if (++drops > 8) { c.error(e); return; }
+          postMessage({ type: 'retry' });
+          try {
+            const r = await connect(address, opts, got); let skip = r.status === 206 ? 0 : got; // server may resend from the start
+            if (!r.ok) throw new Error('Server answered ' + r.status);
+            reader = r.body.getReader();
+            while (skip > 0) { const { done, value } = await reader.read(); if (done) throw new Error('The connection closed early'); if (value.length > skip) { const rest = value.subarray(skip); got += rest.length; skip = 0; c.enqueue(rest); return; } skip -= value.length; }
+          } catch (x) { reader = { read: () => Promise.reject(x), cancel() {} }; await pause(500); } // counted as another drop above
+        }
+      }
+    },
+    cancel() { reader.cancel(); },
+  });
+  return new Response(body, { status: 200, headers: first.headers });
+};
+
 const SETS = {
   small: { speech: 'Xenova/whisper-base', text: ['Xenova/opus-mt-ar-en', 'Xenova/opus-mt-en-mul'] },
   quran: { speech: ['iqbalaesthetic/Basira', 'aaqibhabib/whisper-base-ar-quran-onnx', 'Xenova/whisper-base'], text: [] },
@@ -9,7 +51,8 @@ const SETS = {
 };
 let mode, listen, tr = [], reciteOpt = { language: 'arabic', task: 'transcribe', max_new_tokens: 160 };
 
-async function load(m) {
+async function load(m, safe) {
+  try { env.backends.onnx.wasm.numThreads = safe || !self.crossOriginIsolated ? 1 : Math.min(4, Math.ceil((navigator.hardwareConcurrency || 2) / 2)); } catch {}
   mode = m;
   const set = SETS[m], names = [].concat(set.speech).slice(0, 1).concat(set.text), files = new Map();
   let last = 0;
@@ -80,8 +123,8 @@ let line = Promise.resolve();
 onmessage = ({ data: d }) => {
   line = line.then(async () => {
     if (d.type === 'load') {
-      try { await load(d.mode); postMessage({ type: 'ready' }); }
-      catch (e) { console.error(e); postMessage({ type: 'failed', message: navigator.onLine ? 'The language files could not load. Check free space and memory, or try the small download.' : 'Some language files are missing. Connect to the internet and download again.' }); }
+      try { await load(d.mode, d.safe); postMessage({ type: 'ready' }); }
+      catch (e) { console.error(e); postMessage({ type: 'failed', detail: String(e?.message || e).slice(0, 300), message: navigator.onLine ? 'The language files could not load.' : 'Some language files are missing. Connect to the internet and download again.' }); }
       return;
     }
     try {

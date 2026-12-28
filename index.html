@@ -61,6 +61,7 @@ textarea{width:100%;min-height:58px;padding:12px;border:1.5px solid var(--soft);
 @media(max-width:620px){#stage,.opts,#rows li{grid-template-columns:minmax(0,1fr)}#stage section{min-height:150px}#rows button{justify-self:start}}
 @media(prefers-reduced-motion:no-preference){#lvl i{transition:width .1s}}
 .quote::after{content:"May quote the Qur’an or a hadith. Check a trusted translation.";grid-column:1/-1;font-size:14px;color:var(--soft)}
+#problem{margin-top:14px}#ptext{margin:0 0 10px;padding:12px;border-radius:10px;background:#0004;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 nav{display:flex;gap:6px;margin-top:14px;overflow-x:auto}
 nav button{border-color:transparent;flex:none;font-weight:600;padding-inline:14px}
 nav button[aria-current=page]{background:var(--on);color:#451540}
@@ -103,9 +104,11 @@ audio{max-width:100%}
     <button id="mic" type="button" disabled>Start listening</button>
     <button id="rec" type="button">Record</button>
     <button id="mosque" type="button">Mosque view</button>
+    <button id="install" type="button" hidden>Install app</button>
     <label class="file off" id="fileBox">Open audio or video file<input id="file" type="file" accept="audio/*,video/*" disabled></label>
     <p id="status" role="status">Starting…</p>
   </div>
+  <div id="problem" hidden><pre id="ptext"></pre><button id="pcopy" type="button">Copy error details</button></div>
   <div id="lvl"><i></i></div>
 </div></header>
 <main>

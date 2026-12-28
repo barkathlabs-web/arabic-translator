@@ -12,9 +12,8 @@ Listens to spoken Arabic and shows it in English and Malayalam. It works offline
 ## Use it
 
 1. Open the link in Chrome, Edge or Safari while online.
-2. Choose **Small** (about 300 MB) or **Better** (about 1.2 GB) and wait for the download.
-3. To install it, use **Install app** or **Add to Home Screen** in the browser menu.
-4. From then on it works without internet. Clearing the browser's site data removes the download.
+2. Press **Install app** first if you want an icon (on iPhone: Safari, Share, Add to Home Screen, then do the downloads inside the installed app). Choose **Small** (about 300 MB, the right one for phones) or **Better** (about 1.2 GB) and wait for the download.
+3. From then on it works without internet. Clearing the browser's site data removes the download.
 
 For a khutbah: load the app beforehand, set **Show** to one language, press **Start listening**, then **Mosque view**. Keep the screen on.
 

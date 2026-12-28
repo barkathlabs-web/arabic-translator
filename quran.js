@@ -134,24 +134,27 @@ async function getQuran() {
       let ml = null; try { ml = await malayalam(); } catch (e) { console.warn(e); }
       const d = build(raw, ml); await DB.run('kv', 'readwrite', s => s.put(d, 'quran')); Q.surahs = d; Q.finder = new Finder(d); surahs(); page();
     }
-  } catch (e) { console.error(e); Q.loading = false; qui(); $('qtext').textContent = ''; return qsay('The Qur’an text could not be downloaded. Check the internet and try again.'); }
+  } catch (e) { console.error(e); Q.loading = false; qui(); $('qtext').textContent = ''; trouble('Qur’an text', e.message); return qsay('The Qur’an text could not be downloaded. Check the internet and try again.'); }
   qmodel();
 }
-function qmodel() {
+function qmodel(safe) {
   Q.loading = true; Q.ready = false; qui(); qsay('Loading recitation recognition…');
   Q.worker?.terminate(); Q.partial = false; Q.jobs = 0;
-  const fail = m => { Q.loading = false; Q.ready = false; Q.worker?.terminate(); Q.worker = null; qui(); controls(); qsay(m); };
+  const fail = (m, detail) => {
+    if (!safe && navigator.onLine) return qmodel(true);
+    trouble('Qur’an', detail); Q.loading = false; Q.ready = false; Q.worker?.terminate(); Q.worker = null; qui(); controls(); qsay(m); };
   Q.worker = new Worker('worker.js', { type: 'module' });
-  Q.worker.onerror = () => fail('Recitation recognition could not start.');
+  Q.worker.onerror = e => fail('Recitation recognition could not start.', e.message || 'worker did not start');
   Q.worker.onmessage = ({ data: d }) => {
     if (d.type === 'progress') { $('qbar').value = d.total ? 100 * d.loaded / d.total : 0; $('qtext').textContent = `${Math.round(d.loaded / 1e6)} MB received`; }
     else if (d.type === 'ready') { Q.loading = false; Q.ready = true; store.set('q-done', 1); qui(); controls(); if (tab === 'quran') idle(); }
-    else if (d.type === 'failed') fail(d.message);
+    else if (d.type === 'failed') fail(d.message, d.detail);
+    else if (d.type === 'retry') $('qtext').textContent = 'Connection dropped. Trying again…';
     else if (d.type === 'recited') { if (d.live) Q.partial = false; if (!d.live || !d.stale) recited(d.text, !d.live); }
     else if (d.type === 'error' && d.live) Q.partial = false;
     else if (d.type === 'done' && !d.live) { Q.jobs--; if (!Q.jobs && !audio && $('status').textContent === 'Finding the verse…') qsay('No verse found.'); }
   };
-  Q.worker.postMessage({ type: 'load', mode: 'quran' });
+  Q.worker.postMessage({ type: 'load', mode: 'quran', safe });
 }
 function quranAudio(a) { Q.jobs++; if (!audio) qsay('Finding the verse…'); Q.worker.postMessage({ type: 'recite', audio: a, live: false }, [a.buffer]); }
 function quranLive(cut) { // look ahead while the person is still reciting
@@ -233,7 +236,7 @@ function paint(s, v, scroll) {
 }
 function begin(s, v) { Q.done.clear(); Q.cursor = Q.finder.first.get(s + ':' + v); if (s !== Q.surah) { Q.surah = s; store.set('q-surah', s); $('qsurah').value = s; page(); } paint(s, v, true); qsay(`${Q.name(s, v)}. Press Start listening and recite from here.`); }
 $('qmic').onclick = () => $('mic').click();
-$('qget').onclick = getQuran;
+$('qget').onclick = () => { trouble(); getQuran(); };
 $('qsurah').onchange = e => { Q.surah = +e.target.value; store.set('q-surah', Q.surah); Q.cursor = Q.hide ? Q.finder.first.get(Q.surah + ':1') : null; Q.done.clear(); page(); $('q' + Q.surah + '-1').scrollIntoView({ block: 'nearest' }); };
 $('qmarks').onchange = e => { const [s, v] = e.target.value.split(':'); if (v) begin(+s, +v); e.target.value = ''; };
 $('qhide').onchange = e => { Q.hide = e.target.checked; Q.done.clear(); if (Q.hide && (Q.cursor == null || Q.finder.at[Q.cursor]?.[0] !== Q.surah)) Q.cursor = Q.finder.first.get(Q.surah + ':1'); const a = Q.cursor != null && Q.finder.at[Q.cursor]; if (a) paint(a[0], a[1], false); else paint(); };
